@@ -1,0 +1,134 @@
+const int ledPins[] = {2, 3, 4, 5, 6};  
+const int buttonPins[] = {A0, A1, A2, A3, A4};  
+const int buzzer = 9; // Zvučnik
+const int startButton = A5; // Start tipkalo
+const int maxSequenceLength = 5; // Maksimalan broj LED-ica
+int sequenceLength = 3; // Početna duljina
+
+int gameSequence[maxSequenceLength]; // Nasumična sekvenca
+int playerInput[maxSequenceLength]; // Unosi igrača
+int playerIndex = 0;
+unsigned long startTime; // Vrijeme početka unosa
+int mistakesAllowed = 3; // Maksimalan broj grešaka
+
+void setup() {
+    Serial.begin(9600);
+    Serial.println("Hello from Arduino!");
+    randomSeed(analogRead(0));
+    pinMode(buzzer, OUTPUT);
+    pinMode(startButton, INPUT_PULLUP);
+
+    for (int i = 0; i < maxSequenceLength; i++) {
+        pinMode(ledPins[i], OUTPUT);
+        pinMode(buttonPins[i], INPUT_PULLUP);
+    }
+
+    waitForStart();
+}
+
+void loop() {
+  
+    if (millis() - startTime > 6000) { // Ako je prošlo 6 sekundi bez unosa, resetiraj
+        loseGame();
+        return;
+    }
+
+    for (int i = 0; i < maxSequenceLength; i++) {
+        if (digitalRead(buttonPins[i]) == LOW) {
+            playerInput[playerIndex] = i;
+            if (playerInput[playerIndex] != gameSequence[playerIndex]) {
+                mistakesAllowed--;
+                if (mistakesAllowed <= 0) {
+                    loseGame();
+                    return;
+                } else {
+                    tone(buzzer, 800, 200); // Zvuk za grešku
+                    delay(500);
+                }
+            } else {
+                tone(buzzer, 1500, 150);
+                delay(200);
+            }
+
+            playerIndex++;
+            if (playerIndex == sequenceLength) {
+                winGame();
+                return;
+            }
+
+            startTime = millis(); // Resetiraj tajmer na novi unos
+        }
+    }
+}
+
+void generateSequence() {
+    for (int i = 0; i < sequenceLength; i++) {
+        gameSequence[i] = random(0, maxSequenceLength);
+    }
+}
+
+void playSequence() {
+    for (int i = 0; i < sequenceLength; i++) {
+        digitalWrite(ledPins[gameSequence[i]], HIGH);
+        tone(buzzer, 1200, 150);
+        delay(400); // Brže paljenje
+        digitalWrite(ledPins[gameSequence[i]], LOW);
+        delay(200);
+    }
+    startTime = millis(); // Početak mjerenja vremena za unos
+}
+
+void waitForStart() {
+    Serial.println("Waiting for button press...");
+    while (digitalRead(startButton) == HIGH) {
+        delay(100);
+        Serial.print(".");
+    }
+    Serial.println("Button pressed!");
+    delay(500);
+    sequenceLength = 3;
+    mistakesAllowed = 3;
+    generateSequence();
+    playSequence();
+}
+
+
+void winGame() {
+    for (int i = 0; i < 3; i++) {
+        tone(buzzer, 2000, 200);
+        delay(400);
+    }
+    
+    for (int j = 0; j < 3; j++) { // Blinkanje svih LED-ica u znak pobjede
+        for (int i = 0; i < maxSequenceLength; i++) {
+            digitalWrite(ledPins[i], HIGH);
+        }
+        delay(500);
+        for (int i = 0; i < maxSequenceLength; i++) {
+            digitalWrite(ledPins[i], LOW);
+        }
+        delay(500);
+    }
+    
+    delay(2000); // Pauza za igrača
+    if (sequenceLength < maxSequenceLength) {
+        sequenceLength++;
+    }
+    playerIndex = 0;
+    mistakesAllowed = 3;
+    generateSequence();
+    playSequence();
+}
+
+void loseGame() {
+    for (int i = 0; i < 3; i++) {
+        tone(buzzer, 500, 200);
+        delay(400);
+    }
+    resetGame();
+}
+
+void resetGame() {
+    playerIndex = 0;
+    waitForStart();
+}
